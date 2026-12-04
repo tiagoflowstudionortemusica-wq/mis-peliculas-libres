@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mi Películas Libres</title>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #141414; color: #fff; font-family: Arial, sans-serif; overflow-x: hidden; }
+
+    /* ===== PANTALLA DE CARGA ===== */
+    .pantalla-carga {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100vh;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      animation: desaparecer 3s ease-in-out forwards;
+    }
+
+    .logo-carga {
+      font-size: clamp(36px, 10vw, 72px);
+      font-weight: bold;
+      color: #E50914;
+      letter-spacing: 4px;
+      animation: aparecer 1.5s ease-out forwards;
+      opacity: 0;
+      transform: scale(0.8);
+    }
+
+    @keyframes aparecer {
+      0% { opacity: 0; transform: scale(0.8); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes desaparecer {
+      0% { opacity: 1; }
+      70% { opacity: 1; }
+      100% { opacity: 0; visibility: hidden; }
+    }
+
+    /* ===== PANTALLA DE INICIO DE SESIÓN ===== */
+    .pantalla-login {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100vh;
+      background: linear-gradient(rgba(0,0,0,0.85), rgba(0,0,0,0.95)), 
+                  url('https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=1920') center/cover;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 9998;
+      display: none;
+    }
+
+    .caja-login {
+      background: rgba(0,0,0,0.75);
+      padding: 35px 30px;
+      border-radius: 8px;
+      width: 90%;
+      max-width: 400px;
+      border: 1px solid #333;
+    }
+
+    .caja-login h1 {
+      color: #fff;
+      font-size: 26px;
+      margin-bottom: 25px;
+      text-align: center;
+    }
+
+    .pestañas {
+      display: flex;
+      margin-bottom: 20px;
+      border-bottom: 1px solid #333;
+    }
+
+    .pestaña {
+      flex: 1;
+      padding: 10px;
+      text-align: center;
+      cursor: pointer;
+      color: #888;
+      border-bottom: 2px solid transparent;
+    }
+
+    .pestaña.activa {
+      color: #fff;
+      border-bottom: 2px solid #E50914;
+    }
+
+    .caja-login input {
+      width: 100%;
+      padding: 12px 15px;
+      margin-bottom: 15px;
+      background: #333;
+      border: none;
+      color: #fff;
+      border-radius: 4px;
+      font-size: 15px;
+      outline: none;
+    }
+
+    .caja-login input:focus {
+      background: #444;
+    }
+
+    .btn-principal {
+      width: 100%;
+      padding: 12px;
+      background: #E50914;
+      color: #fff;
+      border: none;
+      font-size: 15px;
+      font-weight: bold;
+      border-radius: 4px;
+      cursor: pointer;
+      margin-bottom: 15px;
+      transition: background 0.2s;
+    }
+
+    .btn-principal:hover {
+      background: #f40612;
+    }
+
+    .btn-google {
+      background: #fff;
+      color: #333;
+      border: none;
+      padding: 12px;
+      font-size: 15px;
+      border-radius: 4px;
+      cursor: pointer;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-weight: 500;
+      margin-bottom: 15px;
+    }
+
+    .btn-google:hover { background: #f1f1f1; }
+    .btn-google img { width: 20px; height: 20px; }
+
+    .btn-invitado {
+      background: transparent;
+      color: #fff;
+      border: 1px solid #fff;
+      padding: 12px;
+      font-size: 15px;
+      border-radius: 4px;
+      cursor: pointer;
+      width: 100%;
+      font-weight: 500;
+    }
+
+    .btn-invitado:hover { background: rgba(255,255,255,0.1); }
+
+    .separador {
+      color: #888;
+      margin: 20px 0;
+      position: relative;
+      text-align: center;
+    }
+
+    .separador::before, .separador::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      width: 40%;
+      height: 1px;
+      background: #444;
+    }
+
+    .separador::before { left: 0; }
+    .separador::after { right: 0; }
+
+    .mensaje-error {
+      color: #ff6b6b;
+      font-size: 13px;
+      margin-bottom: 10px;
+      display: none;
+    }
+
+    /* ===== CONTENIDO PRINCIPAL ===== */
+    .contenido { display: none; }
+
+    header {
+      background: linear-gradient(to bottom, rgba(0,0,0,0.85) 0%, transparent 100%);
+      padding: 15px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      flex-wrap: wrap;
+      gap: 15px;
+    }
+
+    .logo { color: #E50914; font-size: 22px; font-weight: bold; letter-spacing: 1px; }
+    .buscador {
+      background: rgba(30,30,30,0.8);
+      border: 1px solid #444;
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 4px;
+      font-size: 14px;
+      width: 220px;
+      outline: none;
+    }
+    .buscador:focus { border-color: #E50914; }
+
+    /* ===== BARRA DE USUARIO — AHORA EN EL HEADER ===== */
+    .barra-usuario {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+
+    .btn-cerrar-sesion {
+      background: #E50914;
+      color: #fff;
+      border: none;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: bold;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .btn-cerrar-sesion:hover {
+      background: #f40612;
+    }
+
+    .banner {
+      width: 100%;
+      height: 280px;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 25px 20px;
+      position: relative;
+      margin-bottom: 20px;
+    }
+
+    .banner::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 70%;
+      background: linear-gradient(to top, #141414 0%, transparent 100%);
+      z-index: 1;
+    }
+
+    .banner-texto { position: relative; z-index: 2; max-width: 450px; }
+    .banner h1 { font-size: 26px; font-weight: bold; margin-bottom: 8px; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); }
+    .banner p { font-size: 14px; color: #e6e6e6; margin-bottom: 15px; line-height: 1.4; text-shadow: 1px 1px 3px rgba(0,0,0,0.8); }
+
+    .botones-banner { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn-reproducir {
+      background: #ffffff;
+      color: #000000;
+      border: none;
+      padding: 9px 22px;
+      font-size: 14px;
+      font-weight: bold;
+      border-radius: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-reproducir::before { content: "▶"; font-size: 12px; }
+    .btn-reproducir:hover { background: #e6e6e6; }
+
+    .btn-mas-info {
+      background: rgba(109, 109, 110, 0.7);
+      color: #fff;
+      border: none;
+      padding: 9px 16px;
+      font-size: 14px;
+      font-weight: bold;
+      border-radius: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-mas-info::before { content: "+"; font-size: 16px; }
+    .btn-mas-info:hover { background: rgba(109, 109, 110, 0.5); }
+
+    .seccion { padding: 0 20px 30px; }
+    .seccion h2 { margin-bottom: 12px; font-size: 18px; }
+    .fila { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: thin; scrollbar-color: #E50914 #1f1f1f; margin-bottom: 10px; }
+    .tarjeta { min-width: 145px; max-width: 145px; background: #1f1f1f; border-radius: 4px; overflow: hidden; transition: 0.2s; cursor: pointer; display: flex; flex-direction: column; }
+    .tarjeta:hover { transform: scale(1.05); }
+    .portada-caja { width: 100%; height: 200px; background: linear-gradient(160deg, #2b2b2b, #121212); display: flex; align-items: center; justify-content: center; position: relative; }
+    .portada-caja img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: 2; }
+    .portada-texto { color: #888; font-weight: bold; font-size: 14px; z-index: 1; padding: 10px; text-align: center; }
+    .tarjeta-titulo { padding: 8px 6px; font-size: 12px; text-align: center; color: #ccc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #181818; flex-shrink: 0; }
+    .grilla-busqueda { display: flex; flex-wrap: wrap; gap: 15px; padding: 20px; }
+    .mensaje-vacio { padding: 40px 20px; color: #888; text-align: center; font-size: 16px; }
+
+    /* ===== MODAL REPRODUCTOR — PANTALLA COMPLETA ===== */
+    #modalVideo {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: #000;
+      z-index: 2000;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-cabecera {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 20px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent);
+      flex-shrink: 0;
+    }
+
+    .modal-cabecera h3 { 
+      font-size: 18px;
+      color: #fff;
+    }
+
+    .btn-cerrar {
+      background: rgba(229, 9, 20, 0.9);
+      color: #fff;
+      border: none;
+      padding: 8px 16px;
+      font-size: 14px;
+      font-weight: bold;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .btn-cerrar:hover {
+      background: #f40612;
+    }
+
+    .contenedor-video {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      background: #000;
+    }
+
+    .contenedor-video iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #000;
+    }
+
+    /* ===== CELULAR ===== */
+    @media (max-width: 768px) {
+      header { padding: 12px 15px; gap: 10px; }
+      .logo { font-size: 18px; }
+      .buscador { width: 150px; font-size: 13px; }
+      .banner { height: 200px; padding: 15px; }
+      .banner h1 { font-size: 20px; }
+      .banner p { font-size: 13px; max-width: 300px; }
+      .seccion { padding: 0 15px 25px; }
+      .tarjeta { min-width: 110px; max-width: 110px; }
+      .portada-caja { height: 150px; }
+      .modal-cabecera { padding: 10px 15px; }
+      .modal-cabecera h3 { font-size: 16px; }
+      .btn-cerrar { padding: 6px 12px; font-size: 13px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ===== PANTALLA DE CARGA ===== -->
+  <div class="pantalla-carga">
+    <div class="logo-carga">MIS PELÍCULAS LIBRES</div>
+  </div>
+
+  <!-- ===== PANTALLA DE INICIO DE SESIÓN ===== -->
+  <div class="pantalla-login" id="pantallaLogin">
+    <div class="caja-login">
+      <h1>MIS PELÍCULAS LIBRES</h1>
+
+      <div class="pestañas">
+        <div class="pestaña activa" id="pestañaEntrar" onclick="cambiarPestaña('entrar')">Entrar</div>
+        <div class="pestaña" id="pestañaRegistrar" onclick="cambiarPestaña('registrar')">Registrarse</div>
+      </div>
+
+      <div id="formEntrar">
+        <input type="email" id="emailEntrar" placeholder="📧 Correo electrónico">
+        <input type="password" id="passEntrar" placeholder="🔒 Contraseña">
+        <div class="mensaje-error" id="errorEntrar"></div>
+        <button class="btn-principal" onclick="iniciarSesion()">Entrar</button>
+      </div>
+
+      <div id="formRegistrar" style="display: none;">
+        <input type="text" id="nombreReg" placeholder="👤 Tu nombre">
+        <input type="email" id="emailReg" placeholder="📧 Correo electrónico">
+        <input type="password" id="passReg" placeholder="🔒 Crear contraseña (mínimo 6 caracteres)">
+        <div class="mensaje-error" id="errorReg"></div>
+        <button class="btn-principal" onclick="registrarse()">Crear cuenta</button>
+      </div>
+
+      <div class="separador">o</div>
+
+      <button class="btn-google" onclick="entrarConGoogle()">
+        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google">
+        Entrar con Google
+      </button>
+
+      <button class="btn-invitado" onclick="entrarInvitado()">
+        Entrar como Invitado
+      </button>
+    </div>
+  </div>
+
+  <!-- ===== CONTENIDO PRINCIPAL ===== -->
+  <div class="contenido" id="contenidoApp">
+    <header>
+      <div class="logo">MI PELÍCULAS LIBRES</div>
+      <input type="text" id="buscador" class="buscador" placeholder="🔍 Buscar película..." onkeyup="buscarPelicula()">
+      
+      <!-- ✅ Barra de usuario AHORA AQUÍ, al lado del buscador -->
+      <div class="barra-usuario" id="barraUsuario">
+        <span id="nombreUsuario">👋 Bienvenido</span>
+        <button class="btn-cerrar-sesion" onclick="cerrarSesion()">Cerrar sesión</button>
+      </div>
+    </header>
+
+    <section class="banner" style="background-image: url('https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSBYoTDlz3qyiFDQP7vehb_3fSHmCzSYP6qjFoxTpMktA');">
+      <div class="banner-texto">
+        <h1>Virus (The Flu)</h1>
+        <p>Un brote viral mortal desata el caos en la ciudad. Disfruta esta película completa en español latino.</p>
+        <div class="botones-banner">
+          <button class="btn-reproducir" onclick="reproducirBanner()">Reproducir</button>
+          <button class="btn-mas-info">Más información</button>
+        </div>
+      </div>
+    </section>
+
+    <main id="catalogo"></main>
+  </div>
+
+  <!-- ===== MODAL REPRODUCTOR — PANTALLA COMPLETA ===== -->
+  <div id="modalVideo">
+    <div class="modal-cabecera">
+      <h3 id="tituloVideo"></h3>
+      <button class="btn-cerrar" onclick="cerrarVideo()">✖ Cerrar película</button>
+    </div>
+    <div class="contenedor-video">
+      <iframe id="reproductor" allowfullscreen allow="autoplay; fullscreen"></iframe>
+    </div>
+  </div>
+
+  <script>
+    // ===== FIREBASE =====
+    const firebaseConfig = {
+      apiKey: "AIzaSyA5NT46LnrLkMHIfxQSifYbRx4KsMT4ajA",
+      authDomain: "mis-peliculas-libres.firebaseapp.com",
+      projectId: "mis-peliculas-libres",
+      storageBucket: "mis-peliculas-libres.firebasestorage.app",
+      messagingSenderId: "505384087517",
+      appId: "1:505384087517:web:5893da1f0ad4e4d9bc9034",
+      measurementId: "G-ELEJLXKHWW"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    let usuarioActual = null;
+
+    // ===== VERIFICAR SI YA HAY SESIÓN =====
+    auth.onAuthStateChanged(user => {
+      if (user) {
+        usuarioActual = { tipo: 'firebase', nombre: user.displayName || user.email };
+        mostrarApp();
+      }
+    });
+
+    // ===== MOSTRAR PANTALLA DE LOGIN DESPUÉS DE CARGA =====
+    setTimeout(() => {
+      if (!usuarioActual) {
+            document.getElementById('pantallaLogin').style.display = 'flex';
+      }
+    }, 3000);
+
+    // ===== CAMBIAR ENTRE INICIAR SESIÓN Y REGISTRARSE =====
+    function cambiarPestaña(tipo) {
+      document.getElementById('errorEntrar').style.display = 'none';
+      document.getElementById('errorReg').style.display = 'none';
+      
+      if (tipo === 'entrar') {
+        document.getElementById('pestañaEntrar').classList.add('activa');
+        document.getElementById('pestañaRegistrar').classList.remove('activa');
+        document.getElementById('formEntrar').style.display = 'block';
+        document.getElementById('formRegistrar').style.display = 'none';
+      } else {
+        document.getElementById('pestañaRegistrar').classList.add('activa');
+        document.getElementById('pestañaEntrar').classList.remove('activa');
+        document.getElementById('formEntrar').style.display = 'none';
+        document.getElementById('formRegistrar').style.display = 'block';
+      }
+    }
+
+    // ===== MOSTRAR LA APP =====
+    function mostrarApp(nombre = "") {
+      document.getElementById('pantallaLogin').style.display = 'none';
+      document.querySelector('.pantalla-carga').style.display = 'none';
+      document.getElementById('contenidoApp').style.display = 'block';
+      document.getElementById('barraUsuario').style.display = 'flex';
+      
+      if (nombre && nombre !== "Invitado") {
+        document.getElementById('nombreUsuario').textContent = "👋 Bienvenido, " + nombre;
+      } else if (nombre === "Invitado") {
+        document.getElementById('nombreUsuario').textContent = "👋 Modo Invitado";
+      }
+      
+      renderizarCatalogo();
+    }
+
+    // ===== REGISTRARSE =====
+    function registrarse() {
+      const nombre = document.getElementById('nombreReg').value.trim();
+      const email = document.getElementById('emailReg').value.trim();
+      const pass = document.getElementById('passReg').value;
+      const error = document.getElementById('errorReg');
+      
+      error.style.display = 'none';
+      
+      if (!nombre || !email || !pass) {
+        error.textContent = "⚠️ Completá todos los campos";
+        error.style.display = 'block';
+        return;
+      }
+      
+      if (pass.length < 6) {
+        error.textContent = "⚠️ La contraseña debe tener al menos 6 caracteres";
+        error.style.display = 'block';
+        return;
+      }
+      
+      auth.createUserWithEmailAndPassword(email, pass)
+        .then((credencial) => {
+          return credencial.user.updateProfile({ displayName: nombre });
+        })
+        .then(() => {
+          usuarioActual = { tipo: 'firebase', nombre: nombre };
+          mostrarApp(nombre);
+        })
+        .catch(err => {
+          error.textContent = "⚠️ " + traducirError(err.code);
+          error.style.display = 'block';
+        });
+    }
+
+    // ===== INICIAR SESIÓN =====
+    function iniciarSesion() {
+      const email = document.getElementById('emailEntrar').value.trim();
+      const pass = document.getElementById('passEntrar').value;
+      const error = document.getElementById('errorEntrar');
+      
+      error.style.display = 'none';
+      
+      if (!email || !pass) {
+        error.textContent = "⚠️ Completá correo y contraseña";
+        error.style.display = 'block';
+        return;
+      }
+      
+      auth.signInWithEmailAndPassword(email, pass)
+        .then((credencial) => {
+          const nombre = credencial.user.displayName || credencial.user.email;
+          usuarioActual = { tipo: 'firebase', nombre: nombre };
+          mostrarApp(nombre);
+        })
+        .catch(err => {
+          error.textContent = "⚠️ " + traducirError(err.code);
+          error.style.display = 'block';
+        });
+    }
+
+    // ===== ENTRAR CON GOOGLE =====
+    function entrarConGoogle() {
+      const proveedor = new firebase.auth.GoogleAuthProvider();
+      auth.signInWithPopup(proveedor)
+        .then((resultado) => {
+          const nombre = resultado.user.displayName || resultado.user.email;
+          usuarioActual = { tipo: 'firebase', nombre: nombre };
+          mostrarApp(nombre);
+        })
+        .catch(err => {
+          alert("Error con Google: " + traducirError(err.code));
+        });
+    }
+
+    // ===== ENTRAR COMO INVITADO =====
+    function entrarInvitado() {
+      usuarioActual = { tipo: 'invitado', nombre: 'Invitado' };
+      mostrarApp('Invitado');
+    }
+
+    // ===== CERRAR SESIÓN =====
+    function cerrarSesion() {
+      if (usuarioActual && usuarioActual.tipo === 'firebase') {
+        auth.signOut();
+      }
+      usuarioActual = null;
+      document.getElementById('contenidoApp').style.display = 'none';
+      document.getElementById('barraUsuario').style.display = 'none';
+      document.getElementById('pantallaLogin').style.display = 'flex';
+      
+      // Limpiar campos
+      document.getElementById('emailEntrar').value = '';
+      document.getElementById('passEntrar').value = '';
+      document.getElementById('nombreReg').value = '';
+      document.getElementById('emailReg').value = '';
+      document.getElementById('passReg').value = '';
+      document.getElementById('errorEntrar').style.display = 'none';
+      document.getElementById('errorReg').style.display = 'none';
+    }
+
+    // ===== TRADUCIR ERRORES =====
+    function traducirError(codigo) {
+      const errores = {
+        'auth/email-already-in-use': 'Este correo ya está registrado',
+        'auth/invalid-email': 'El correo no es válido',
+        'auth/operation-not-allowed': 'Función no habilitada',
+        'auth/weak-password': 'Contraseña muy débil (mínimo 6 caracteres)',
+        'auth/user-disabled': 'Cuenta deshabilitada',
+        'auth/user-not-found': 'No existe una cuenta con este correo',
+        'auth/wrong-password': 'Contraseña incorrecta',
+        'auth/invalid-credential': 'Correo o contraseña incorrectos',
+        'auth/popup-closed-by-user': 'Ventana cerrada por el usuario'
+      };
+      return errores[codigo] || 'Error. Inténtalo de nuevo.';
+    }
+    // ===== REPRODUCTOR DE VIDEO =====
+    function abrirVideo(rutaVideo, titulo) {
+      if (!rutaVideo || rutaVideo === "") {
+        alert("🎬 Agregá primero el enlace de video para esta película.");
+        return;
+      }
+      document.getElementById('tituloVideo').textContent = titulo || "";
+      const reproductor = document.getElementById('reproductor');
+      reproductor.src = rutaVideo;
+      document.getElementById('modalVideo').style.display = 'flex';
+      document.body.style.overflow = 'hidden';
+    }
+
+    function cerrarVideo() {
+      const reproductor = document.getElementById('reproductor');
+      reproductor.src = "";
+      document.getElementById('modalVideo').style.display = 'none';
+      document.body.style.overflow = 'auto';
+    }
+
+    // Cerrar con tecla Escape
+    document.addEventListener('keydown', function(event) {
+      if (event.key === 'Escape') {
+        cerrarVideo();
+      }
+    });
+
+    // Cerrar haciendo clic fuera del video
+    document.getElementById('modalVideo').addEventListener('click', function(event) {
+      if (event.target === document.getElementById('modalVideo')) {
+        cerrarVideo();
+      }
+    });
+
+    function reproducirBanner() {
+      if (listaPeliculas.length > 0) {
+        abrirVideo(listaPeliculas[0].video, listaPeliculas[0].titulo);
+      }
+    }
+
+    // ===== BASE DE DATOS DE PELÍCULAS =====
+    const datosPeliculas = [
+      ["Virus (The Flu)", "https://drive.google.com/file/d/1kxkjOBRWiYYhyaw0REhBl8QeKqjIrWmZ/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSBYoTDlz3qyiFDQP7vehb_3fSHmCzSYP6qjFoxTpMktA"],
+      ["Hostage", "https://drive.google.com/file/d/15gOrLtJNOHuKx1vNxFfTGR-PP319Dg4R/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSbJct3VXC29nhfiriYj35p1hBrozbt1BT5EMALXJAazQ"],
+      ["The Informer", "https://drive.google.com/file/d/1DI-3UoQ0hL8SeRt8DVaoW1u1fnqTvhND/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSmR9YSpuxTP2GRdNf5prjS2jzMFD-IQ7UHziRTe_nQdA"],
+      ["The Hero", "https://drive.google.com/file/d/1KOYH5ux-yfZNmppsUhEZXGEZLsF-PuPJ/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSXyqHEjD0-ju4mY-hpC-evJ6GAoyd9aeTI8WtVMYZgJw"],
+      ["Asesino sin memoria", "https://drive.google.com/file/d/1VQ_tBdikAjY4UNIxeoFUXoaqnNHtMkoY/preview", "https://m.media-amazon.com/images/S/pv-target-images/1b48e70699fbf28b0b19085a194969c608f891fd842501a61516572a9ae4f3fe.png"],
+      ["La Patrona del Mal", "https://archive.org/embed/la-patrona-del-mal-peli-cula-completa-4-k-j-8-ae-2-es-hi-e?start=16", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTEW6P8H2uDFKiCiyIUbyoHT6Mier5AHQIqLF3RWs7woA&s=10"],
+      ["Ghost Ride", "https://drive.google.com/file/d/1dXuTnprhYBJbLxcPzVtPWJha9G0MZkVK/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQWUJ2FWWtvuX9x2xuLqFl1PXKl6DSrYFdEk9T7PQqDKg&s=10"],
+      ["6 Balas", "https://drive.google.com/file/d/1NpyPMB_qoixxk693-wBuOceUaU9QmIx-/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRlw96_rjgdQE8BhiDJ2xxtNwXgddtwoZ0tx5DrLMRW6A"],
+      ["Nueva York Sin Salida", "https://drive.google.com/file/d/1rnDkkeRqLLFmD5FFyeskBrEag6TyK2S7/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS3Emr-r_g-LokTKnUfrIqJkPS3kKmep9E_fGHE9P6yKw"],
+      ["P2", "https://drive.google.com/file/d/1x7dTGVTd65mNDfxg5V_Ss5IO46jhE3qR/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSEuiFKoGegGMsFKlgc4HuFGa66p0ohq1Nuzy27h38QQ"],
+      ["Tumba Abierta", "https://drive.google.com/file/d/1Ja9gYgqJ89NzwK8EJCkvCHdtwcK1-dNI/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQpaO4y8DuqnBD3N7kRG9_CdDaS43auv2aKBFIez_HgPA"],
+      ["Duelo en el Aire", "https://drive.google.com/file/d/1iBKMQuqt3iOsQZL16xXla9xE3hSSRQyu/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcREd8lpOMLKe7c8kL7oK7_AWPda2OCav7_Eb23OqGQtHg"],
+      ["Unidos por la Sangre", "https://drive.google.com/file/d/1hiYq-82nRGZ5nuVbrH8_GfkyvQzdSGEQ/preview", "https://m.media-amazon.com/images/S/pv-target-images/5df466f392d4d8f5e9e3a517f8d367ae21a52f52fdbeed83f962eea98545c5a8.jpg"],
+      ["Contrato de Riesgo", "https://drive.google.com/file/d/1VkZro3BPRV-RMTP-jidBe_CI-Q-hb8OQ/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS9Ef6ioiZt3y7ETT13J-b0mEjSkiU7d42NqvD9YInxew&s"],
+      ["Zombis, Sangre y Supervivencia", "https://drive.google.com/file/d/1K76SCd-_sWmqRJBAMrr-223_2Vd_qM-H/preview", "https://img.youtube.com/vi/SAq3aSrS7gE/maxresdefault.jpg"],
+      ["Casada con un Extraño", "https://drive.google.com/file/d/132b6hHbYmOWwSHF6ChoNUUt8QHb-LH/preview", "https://decine21.com/img/upload/obras/casada-con-un-extrano-45062/casada-con-un-extrano-45062-c.jpg"],
+      ["Catástrofe en la Tierra", "https://drive.google.com/file/d/1YxsB3xib-4Mu_sL1u2YqSnj7-NZQK5ib/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR4Ws5oYOMM_1sjJyDmgX0XsCnDsc85OIqLeGMjMh0Fqw&s=10"],
+      ["La Intuición", "https://drive.google.com/file/d/1udE81BdluYQxl8JqmAhR17-DqMjJm7c0/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTQKGWsVv4OooGZalOTsvSoj5Zke1g8qYCpRERGpOstBW2ybb3t8d2pvy-k&s=10"],
+      ["La Orden Secreta", "https://drive.google.com/file/d/1Kmna_fzI7jaEXf9eoxuoXUfp2WS3ZJZF/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSvuqbjvYCwh6K2p1SsYQthk-ptENvpj8Ypb9yeKrnsMg&s=10"],
+      ["Las Últimas Horas de la Tierra", "https://drive.google.com/file/d/14kyJzkQ6qIiWpFr0uhZ8ZA7l6nrVV6aS/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSKdtK-quAbii_WI4jKUZIG5caZ3IaAjXcV5nxJvNOH1Q&s=10"],
+      ["Max Steel", "https://drive.google.com/file/d/1QnhLJz0jPqI1fcXWPcWHzmAQIWEmqENy/preview", "https://m.media-amazon.com/images/I/81rI0KhBjuL._AC_UF894,1000_QL80_.jpg"],
+      ["Pasajero 23", "https://drive.google.com/file/d/1PfDE-_l5oLkJss81iQbW_osZOQFwsfgw/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSeQUYDt1fM0VTIRfC01ZIyP9hQHmQ-ICdm_oYe5CmU1680XBf8sF8f_Rs&s=10"],
+      ["Presa de una Obsesión", "https://drive.google.com/file/d/1gM_RPbKo1XJmIOrBXcmu_zTTot8XHbHM/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRSiA15H-C_wPh2ORk1hxRe2qlOpAPp5uwGAO4bbhKHuc1r6oHXWQcLwVE&s=10"],
+      ["Secuestrada en el Paraíso", "", "https://m.media-amazon.com/images/S/pv-target-images/dc2da9a409a7c78ff6a7496f4c1b22eacff8c2867918e1cedaf1f80a757d9ace.jpg"],
+      ["Wilderness", "", "https://m.media-amazon.com/images/M/MV5BMTY4Y2YyZGItNTZiNi00YzEzLWIzNDMtNTBlMzI4MmIxNzE5XkEyXkFqcGc@._V1_FMjpg_UX1000_.jpg"],
+      ["Tiburón de Seis Cabezas", "https://drive.google.com/file/d/1HzKtm-Qkr4q8IpiFrtO9mBoMTbNZk989/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR7o2Xvr_DkXDxiYrOyQr1xdUt2OWvSwjxuT4Ilixnw7Q&s=10"],
+      ["Una Mujer al Borde del Abismo", "", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQfwry6XZ6MU3Eyav9bBTDei69Swh_IlEb9hecwU9UwBJ3SRXzuiFYgX-C5&s=10"],
+      ["Vida Robada", "https://drive.google.com/file/d/1bTfUuEisqHh7fm4foQkg6fAk2yG9Yc4E/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQSL5qvoQ8obDanSiUAu4O6CUdYeI7wegRGm6Yb9TgWsQ&s=10"],
+      ["Huracán", "https://drive.google.com/file/d/1fRRdGnh0ORe327k7AbTbiJd7R9MUARSS/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ1psvFx9ZrnFDZXUa9qIjqdRtpwXAF9GWh9fVf-ukT4g&s=10"],
+      ["El Infierno Bajo Tierra", "https://drive.google.com/file/d/1BbPHsQGInqOkTWMmiZjfiKulIygw_tw6/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT2gXJCcEWb198Ov9ZdZIdIkSbOl6YQfgJoqY3FaS1UUQ&s=10"],
+      ["Persecución Implacable", "https://drive.google.com/file/d/17zScIaUYhGCIkChBhAC22jxjkG_QH_5h/preview", "https://encrypted-tbn2.gstatic.com/images?q=tbn:ANd9GcQgV9Qn452iSUL61HIqUQ3TdkJ23XBn9ByLEJEXOB7PW_HFd_HuyaCGCWCtbV0"],
+      ["El Amante", "https://drive.google.com/file/d/18yn_pUJZ7WJ_6XzrfywkB2_X5PnIeEcw/preview", "https://m.media-amazon.com/images/M/MV5BOGJmMmE1NGMtNTQ0Ni00ZGQ5LTliZGUtODY4NzYwNTAwNmQyXkEyXkFqcGc@._V1_FMjpg_UX1000_.jpg"],
+      ["Misterio en la Morgue", "https://drive.google.com/file/d/1QnhLJz0jPqI1fcXWPcWHzmAQIWEmqENy/preview", "https://peliculas.lavanguardia.com/imagenes/w500/kSfSkI8UvLXykJJWIpQemY1nCNY.jpg"],
+      ["En la puerta de casa", "https://drive.google.com/file/d/1e-1QjgMeuzbyjXHqC7p9fx1Jw2kOWTeK/preview", "https://encrypted-tbn1.gstatic.com/images?q=tbn:ANd9GcSJ3iWG2AC-xqRIimwxHwpD5zgZkj-VmH3xZ1Dpbnj7ms920GpTu6ScpVcBp04"],
+      ["Alí", "https://drive.google.com/file/d/1-vjDJo_dq0R84tdzn9JJnMBQ59UlQYEh/preview", "https://static.wikia.nocookie.net/doblaje/images/d/da/Ali.jpg/revision/latest?cb=20120216095934&path-prefix=es"],
+      ["El punto sobre la I", "https://drive.google.com/file/d/1-mvwNtLBB17JGc_sVoCmubJdaq6tNJ-/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRhctXAEqV1lnRo-8RUTG2Bf_aoK3vJ-DpGr47jAzRj67rrHdGw"],
+      ["Calígula", "https://drive.google.com/file/d/1hM1D3K2A2bdZ1iPBJTSF_2KlNdH6dOR9/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSAqxiEwRwxuqiWTSU4gU7W_79OfG2CeAUROy6iXHkuyo8pwG-C"],
+      ["En estado crítico", "https://drive.google.com/file/d/1dMyjan94CNMuRqw7DZv4FNA-d0pWMVTD/preview", "https://m.media-amazon.com/images/S/pv-target-images/ebac9ddcbe940d3c8a14350bf804aad8f4f7fcc84a1f6b97ededb5e49e44b633.jpg"],
+      ["Juba: Una aventura en el Ártico", "https://drive.google.com/file/d/1npMjaIQp4Jh9AVZ4U629Jh8DU_6_iZok/preview", "https://m.media-amazon.com/images/S/pv-target-images/e488e06b77ba57767fd3ac6b4c49fcff8b322297b8af87752a67c5767d226bd0.jpg"],
+      ["Marchando", "https://drive.google.com/file/d/15gOrLtJNOHuKx1vNxFfTGR-PP319Dg4R/preview", "https://es.web.img2.acsta.net/medias/nmedia/18/89/72/07/20063799.jpg"],
+      ["Milagro en la celda 7", "https://drive.google.com/file/d/1vYnUDix-SsRRuIf2PI0RfPILz9Hn6I78/preview", "https://encrypted-tbn1.gstatic.com/images?q=tbn:ANd9GcT70KS0x-0zHHV7a0S3ZFfN845S2muYQEOSITzXEf_S5crpk1Ut"],
+      ["Cabin Fever 2", "https://drive.google.com/file/d/1WDYcj5ogw7dS5igouD7SK1HICt4kNmIx/preview", "https://encrypted-tbn3.gstatic.com/images?q=tbn:ANd9GcSVvNOibjLT24FjW8fVd6lmQ4ObkHdQ0nTgqGDChhcFZrGwDmAt"],
+      ["El Camino de la Justicia", "https://drive.google.com/file/d/1_vgm9UE1ofHXRli5kWP2UsaiqFpzEqoH/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRftP0OJWGZL7p30rgH-4Vh9SZnWnPIwyA-gM7X1gm88KFqA89ApO8nmBE4&s=10"],
+      ["El Duende Maldito", "https://drive.google.com/file/d/1Y1Yse-536dDbg2sovV5hOJ20SV9EL1Lg/preview", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRDd0FRmTGRwgYWM1ro6KpO9FItMvub82gOkDBJKLmDJKk_11sbvimHNHs&s=10"],
+      ["Hércules en Nueva York", "https://drive.google.com/file/d/1Nhw2L-mC3YE5Qq7NLyx5D_YtwiyuOxsn/preview", "https://encrypted-tbn1.gstatic.com/images?q=tbn:ANd9GcT4NfTPGaAYMLbugWxZOxMeAy1I-VA2xY_lUb5g4l9NWeM5hhKd"],
+      ["Impacto Mortal", "https://drive.google.com/file/d/1FJeLbbZmCxOvzIScd1SssRuHf0giAgR/preview", "https://m.media-amazon.com/images/M/MV5BNjY0ZGI2MzctYTNkMy00YmUwLTk5NjAtNTI2MGMxMzNkOGIyXkEyXkFqcGc@._V1_FMjpg_UX1000_.jpg"]
+    ];
+
+    const listaPeliculas = datosPeliculas.map(p => ({
+      titulo: p[0],
+      video: p[1],
+      portada: p[2]
+    }));
+
+    let peliculasFiltradas = [...listaPeliculas];
+
+    // ===== CREAR TARJETA DE PELÍCULA =====
+    function crearTarjeta(peli) {
+      const div = document.createElement('div');
+      div.className = 'tarjeta';
+      div.onclick = () => abrirVideo(peli.video, peli.titulo);
+      
+      div.innerHTML = `
+        <div class="portada-caja">
+          ${peli.portada 
+            ? `<img src="${peli.portada}" alt="${peli.titulo}" loading="lazy">`
+            : `<span class="portada-texto">🎬 Sin portada</span>`
+          }
+        </div>
+        <div class="tarjeta-titulo">${peli.titulo}</div>
+      `;
+      return div;
+    }
+
+    // ===== RENDERIZAR CATÁLOGO =====
+    function renderizarCatalogo(filtrar = null) {
+      const catalogo = document.getElementById('catalogo');
+      catalogo.innerHTML = '';
+      
+      peliculasFiltradas = filtrar ? filtrar : [...listaPeliculas];
+      
+      if (peliculasFiltradas.length === 0) {
+        catalogo.innerHTML = '<p class="mensaje-vacio">🔍 No se encontraron películas</p>';
+        return;
+      }
+      
+      const peliculasPorFila = 10;
+      for (let i = 0; i < peliculasFiltradas.length; i += peliculasPorFila) {
+        const fila = document.createElement('section');
+        fila.className = 'seccion';
+        fila.innerHTML = `<h2>🎬 Películas</h2><div class="fila" id="fila-${i}"></div>`;
+        catalogo.appendChild(fila);
+        
+        const filaDiv = fila.querySelector('.fila');
+        const filaPeliculas = peliculasFiltradas.slice(i, i + peliculasPorFila);
+        filaPeliculas.forEach(peli => {
+          filaDiv.appendChild(crearTarjeta(peli));
+        });
+      }
+    }
+
+    // ===== BUSCAR PELÍCULA =====
+    function buscarPelicula() {
+      const texto = document.getElementById('buscador').value.toLowerCase().trim();
+      
+      if (!texto) {
+        renderizarCatalogo();
+        return;
+      }
+      
+      const resultados = listaPeliculas.filter(peli => 
+        peli.titulo.toLowerCase().includes(texto)
+      );
+      
+      const catalogo = document.getElementById('catalogo');
+      catalogo.innerHTML = '';
+      
+      if (resultados.length === 0) {
+        catalogo.innerHTML = '<p class="mensaje-vacio">🔍 No se encontraron películas con ese nombre</p>';
+        return;
+      }
+      
+      const grilla = document.createElement('div');
+      grilla.className = 'grilla-busqueda';
+      resultados.forEach(peli => {
+        grilla.appendChild(crearTarjeta(peli));
+      });
+      catalogo.appendChild(grilla);
+    }
+
+    // Iniciar catálogo
+    window.onload = () => {
+      setTimeout(() => {
+        if (usuarioActual) {
+          renderizarCatalogo();
+        }
+      }, 3000);
+    };
+  </script>
+</body>
+</html>
+
+
