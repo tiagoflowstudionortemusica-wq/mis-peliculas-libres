@@ -1,0 +1,13 @@
+{
+  "background_color": "#141414",
+  "dir": "ltr",
+  "display": "standalone",
+  "name": "mi peliculas libres",
+  "orientation": "any",
+  "scope": "/",
+  "short_name": "mi pelis libres",
+  "start_url": "/",
+  "theme_color": "#000000",
+  "id": "mipeliculaslibres",
+  "description": "peliculas gratis en español latino"
+}
